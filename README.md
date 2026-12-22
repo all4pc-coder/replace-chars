@@ -2,7 +2,7 @@
 
 A safe, UTF-8/Cyrillic-aware Bash utility for Linux (tested on Linux Mint 22.3) that recursively replaces characters in file and directory names from the bottom up.
 
-Designed for cleaning messy downloads, wallpaper collections, and cross-platform archives without breaking directory paths, colliding with existing files, or choking on special characters.
+Designed for cleaning messy downloads, wallpaper collections, terminal-piped artifacts, and cross-platform archives without breaking directory paths, colliding with existing files, or choking on special characters.
 
 ---
 
@@ -12,10 +12,10 @@ Designed for cleaning messy downloads, wallpaper collections, and cross-platform
 * **Full UTF-8 & Cyrillic Support:** Natively handles multi-byte Unicode characters (Cyrillic, accented Latin) alongside standard ASCII.
 * **Safe Path & Flag Handling:** Uses null-delimited streams (`-print0` / `read -d ''`) and automatic `./-` prefix normalization so filenames with spaces, newlines, or leading hyphens (`-file.txt`) never get mistaken for CLI flags.
 * **Squeeze & Stem Trimming (`-s`, `--squeeze`):** Collapses consecutive replacement characters into one and trims stray leading/trailing replacement characters while preserving file extensions and leading dotfiles (e.g., `._my___folder` → `.my-folder`).
-* **Invisible & Control Character Sanitizer (`-c`, `--clean`):** Strips ASCII control characters (`\r`, `\n`, `\t`, `DEL`), zero-width Unicode characters (`U+200B`–`U+200D`), Byte Order Marks (`U+FEFF`), and converts non-breaking spaces (`U+00A0`) into regular spaces.
+* **Invisible, Control & ANSI Escape Sanitizer (`-c`, `--clean`):** Strips full ANSI terminal color/escape sequences (`\033[...m`, including 256-color and bold/underline codes), ASCII control characters (`\r`, `\n`, `\t`, `DEL`), zero-width Unicode characters (`U+200B`–`U+200D`), Byte Order Marks (`U+FEFF`), and converts non-breaking spaces (`U+00A0`) into regular spaces.
 * **Extension Filtering (`-e`, `--ext`):** Restricts renaming to specific file extensions (case-insensitive) while still cleaning up directory names. Implemented via an isolated `should_process()` function.
 * **Dry-Run Previews (`-d`, `--dry-run`):** Simulates every rename or rollback safely without touching disk or writing logs.
-* **Session Logging & Auto-Pruning:** Logs all operations to `/var/log/replace-chars.log` (escaping multiline filenames safely) and automatically trims the log to the most recent 2,500 lines.
+* **Inode-Safe Session Logging & Auto-Pruning:** Logs all operations to `/var/log/replace-chars.log` (safely escaping multiline filenames) and automatically prunes the log in-place (`cp` + `rm`) to the most recent 2,500 lines while preserving file ownership and permissions.
 * **One-Step Rollback (`-r`, `--revert`):** Reads the last logged session in reverse order (`tac`) to restore original file and folder names safely.
 * **Concurrency Lock (`flock`):** Prevents overlapping instances from running simultaneously.
 * **Desktop Notifications (`notify-send`):** Pops up a summary notification on completion—and triggers a persistent critical alert with failure details if collisions or permission errors occur.
@@ -67,8 +67,9 @@ Verify syntax and best practices using `shellcheck`:
 | `-d`, `--dry-run` | Preview changes without modifying files or writing logs |
 | `-e`, `--ext LIST` | Comma-separated extensions to process (e.g., `jpg,png,pdf`); directories are still renamed |
 | `-s`, `--squeeze` | Collapse consecutive `new_char`s into one and trim leading/trailing ones from stems |
-| `-c`, `--clean` | Strip control characters (`\r`, `\n`, `\t`, `DEL`) and invisible Unicode spaces |
+| `-c`, `--clean` | Strip ANSI color codes, control chars (`\r`, `\n`, `\t`, `DEL`), and invisible Unicode spaces |
 | `-r`, `--revert` | Undo the most recent logged rename batch |
+| `-v`, `--version` | Show script version and exit |
 | `-h`, `--help` | Display help message and exit |
 
 ---
@@ -79,7 +80,7 @@ Preview replacing spaces with hyphens (default behavior):
 
     replace-chars.sh --dry-run "/home/$USER/Pictures/Wallpapers"
 
-Clean invisible characters, replace spaces with underscores, and squeeze repeats:
+Clean ANSI color codes and invisible characters, replace spaces with underscores, and squeeze repeats:
 
     replace-chars.sh -s -c "/home/$USER/Downloads/Messy Folder" " " "_"
 

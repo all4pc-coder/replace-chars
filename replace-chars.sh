@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 
+# replace-chars.sh is a safe, UTF-8/Cyrillic-aware Bash utility for Linux which
+# recursively replaces characters in file and directory names from the bottom up.
+# Designed for cleaning messy downloads, wallpaper collections, and cross-platform
+# archives without breaking directory paths, colliding with existing files,
+# or choking on special characters. (tested on Linux Mint 22.3)
+
 # ==============================================================================
 # CONFIGURATION & DEFAULTS
 # ==============================================================================
+VERSION="0.9.1"
 LOG_FILE="/var/log/replace-chars.log"
 MAX_LOG_LINES=2500
 LOCK_FILE="/tmp/replace-chars.lock"
@@ -56,12 +63,16 @@ log_msg() {
 }
 
 prune_log() {
-    if [ -f "$LOG_FILE" ]; then
+    if [ -f "$LOG_FILE" ] && [ -w "$LOG_FILE" ]; then
         local line_count
         line_count=$(wc -l < "$LOG_FILE")
         if [ "$line_count" -gt "$MAX_LOG_LINES" ]; then
-            local tmp_log="${LOG_FILE}.tmp.$$"
-            tail -n "$MAX_LOG_LINES" "$LOG_FILE" > "$tmp_log" && mv "$tmp_log" "$LOG_FILE"
+            local tmp_log
+            tmp_log=$(mktemp)
+            if tail -n "$MAX_LOG_LINES" "$LOG_FILE" > "$tmp_log" && [ -s "$tmp_log" ]; then
+                cp "$tmp_log" "$LOG_FILE"
+            fi
+            rm -f "$tmp_log"
         fi
     fi
 }
@@ -215,6 +226,7 @@ Options:
   -c, --clean          Strip non-printable/control chars (\r, \n, \t, DEL) and
                        invisible Unicode spaces (zero-width, BOM, NBSP)
   -r, --revert         Undo the most recent logged rename batch
+  -v, --version        Show script version and exit
   -h, --help           Show this help message and exit
 
 Examples:
@@ -249,6 +261,10 @@ while [[ $# -gt 0 ]]; do
             CLEAN_CHARS=true
             shift
             ;;
+        --version|-v)
+            echo "$(basename "$0") v$VERSION"
+            exit 0
+            ;;
         --help|-h)
             show_help
             exit 0
@@ -275,8 +291,8 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --)
-            shift
             POSITIONAL_ARGS+=("$@")
+            shift
             break
             ;;
         -)
@@ -346,10 +362,16 @@ while IFS= read -r -d '' filepath; do
     clean_base="$base"
 
     if [ "$CLEAN_CHARS" = true ]; then
-        # 1. Strip ASCII control characters (0x00-0x1F including \t, \n, \r) and DEL (0x7F)
+
+        # 1. Strip ANSI terminal color/escape sequences (e.g. \033[31m, \033[0m)
+        shopt -s extglob
+        clean_base="${clean_base//$'\033'\[*([0-9;])m/}"
+        shopt -u extglob
+
+        # 2. Strip ASCII control characters (0x00-0x1F including \t, \n, \r) and DEL (0x7F)
         clean_base="${clean_base//[[:cntrl:]]/}"
 
-        # 2. Strip common invisible Unicode troublemakers:
+        # 3. Strip common invisible Unicode troublemakers:
         #    - Non-breaking space (U+00A0) -> replaced with normal space so OLD_CHAR catches it
         #    - Zero-width space/joiners (U+200B, U+200C, U+200D) & Byte Order Mark (U+FEFF) -> stripped
         clean_base="${clean_base//$'\u00A0'/ }"
